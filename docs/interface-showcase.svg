@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="Yemen Market interface showcase">
+<rect width="1200" height="675" fill="#fff7ed"/>
+<rect width="1200" height="92" fill="#f97316"/>
+<text x="48" y="58" font-family="Arial,sans-serif" font-size="38" font-weight="700" fill="white">Yemen Market</text>
+<text x="1152" y="58" text-anchor="end" font-family="Arial,sans-serif" font-size="34" font-weight="700" fill="white">متجر اليمن</text>
+<rect x="48" y="118" width="1104" height="64" rx="32" fill="white" stroke="#f97316" stroke-width="4"/>
+<text x="82" y="159" font-family="Arial,sans-serif" font-size="24" fill="#9a3412">Search products, stores and offers…</text>
+<rect x="980" y="126" width="150" height="48" rx="24" fill="#ea580c"/>
+<text x="1055" y="158" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="white">Search</text>
+<g font-family="Arial,sans-serif" font-size="21" font-weight="700" fill="#7c2d12">
+<rect x="48" y="208" width="160" height="54" rx="27" fill="#ffedd5"/><text x="128" y="242" text-anchor="middle">Electronics</text>
+<rect x="228" y="208" width="140" height="54" rx="27" fill="#ffedd5"/><text x="298" y="242" text-anchor="middle">Fashion</text>
+<rect x="388" y="208" width="140" height="54" rx="27" fill="#ffedd5"/><text x="458" y="242" text-anchor="middle">Home</text>
+<rect x="548" y="208" width="150" height="54" rx="27" fill="#ffedd5"/><text x="623" y="242" text-anchor="middle">Beauty</text>
+<rect x="718" y="208" width="170" height="54" rx="27" fill="#ffedd5"/><text x="803" y="242" text-anchor="middle">Offers اليوم</text>
+<rect x="908" y="208" width="244" height="54" rx="27" fill="#ffedd5"/><text x="1030" y="242" text-anchor="middle">Cash on Delivery</text>
+</g>
+<g font-family="Arial,sans-serif">
+<rect x="48" y="292" width="344" height="300" rx="24" fill="white" stroke="#fed7aa"/>
+<rect x="72" y="316" width="296" height="150" rx="18" fill="#fdba74"/><text x="220" y="402" text-anchor="middle" font-size="54">📱</text>
+<text x="72" y="506" font-size="25" font-weight="700" fill="#431407">Smartphone</text><text x="72" y="548" font-size="28" font-weight="700" fill="#ea580c">YER 85,000</text>
+<rect x="428" y="292" width="344" height="300" rx="24" fill="white" stroke="#fed7aa"/>
+<rect x="452" y="316" width="296" height="150" rx="18" fill="#fde68a"/><text x="600" y="402" text-anchor="middle" font-size="54">👟</text>
+<text x="452" y="506" font-size="25" font-weight="700" fill="#431407">Running Shoes</text><text x="452" y="548" font-size="28" font-weight="700" fill="#ea580c">YER 18,500</text>
+<rect x="808" y="292" width="344" height="300" rx="24" fill="white" stroke="#fed7aa"/>
+<rect x="832" y="316" width="296" height="150" rx="18" fill="#bbf7d0"/><text x="980" y="402" text-anchor="middle" font-size="54">🏠</text>
+<text x="832" y="506" font-size="25" font-weight="700" fill="#431407">Home Essentials</text><text x="832" y="548" font-size="28" font-weight="700" fill="#ea580c">YER 12,000</text>
+</g>
+<text x="600" y="646" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" fill="#9a3412">Customer • Seller • Driver • Admin — Arabic RTL / English LTR — by Shihap Wahan</text>
+</svg>
