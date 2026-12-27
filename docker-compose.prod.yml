@@ -1,0 +1,91 @@
+# Yemen Market — تجاوز إنتاج لـCompose (الدفعة 30)
+#
+# يُستخدم دائماً فوق الأساس:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# لا افتراضيات تجريبية هنا: كل سر مطلوب صراحة من مدير أسرار/
+# بيئة الخادم (${VAR:?...} يوقف Compose عند غيابه)، وAPI في
+# NODE_ENV=production فيرفض الإقلاع عند أي إعداد غير آمن
+# (Seed تجريبي، OTP تجريبي، سر ضعيف، CORS واسع، كوكيز غير
+# آمنة، TLS غير صريح، بيانات تجريبية في القاعدة).
+#
+# حدود صريحة: هذا التجاوز وحده ليس نشراً عاماً. المنافذ تبقى
+# مربوطة بـ127.0.0.1 خلف بروكسي عكسي ينهي TLS (قرار استضافة
+# ونطاق وشهادة لشهاب)، ولا SMS/FCM/دفع/توصيل حقيقي بهذا الملف،
+# وOTP الحقيقي يحتاج مزود SMS بعقد — بدونه يرفض API الإقلاع
+# إنتاجياً عمداً. لا أسعار ولا مزود مختار هنا.
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required from secret manager}"
+      POSTGRES_APP_PASSWORD: "${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD required from secret manager}"
+
+  migrate:
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: "postgresql://yemen_market_app:${POSTGRES_APP_PASSWORD:?required}@db:5432/yemen_market?schema=public"
+      DIRECT_URL: "postgresql://yemen_market_migrator:${POSTGRES_PASSWORD:?required}@db:5432/yemen_market?schema=public"
+
+  # البذرة التجريبية معطّلة إنتاجياً بقفلين: ملف تعريف لا يُفعَّل
+  # بالخطأ، وNODE_ENV=production فيرفضها حارس seed.ts صراحة.
+  seed:
+    profiles: ["seed-disabled-in-production"]
+    environment:
+      NODE_ENV: production
+      ALLOW_REFERENCE_SEED: "false"
+      DATABASE_URL: "postgresql://yemen_market_app:${POSTGRES_APP_PASSWORD:?required}@db:5432/yemen_market?schema=public"
+      DIRECT_URL: "postgresql://yemen_market_migrator:${POSTGRES_PASSWORD:?required}@db:5432/yemen_market?schema=public"
+
+  api:
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: "postgresql://yemen_market_app:${POSTGRES_APP_PASSWORD:?required}@db:5432/yemen_market?schema=public"
+      DIRECT_URL: "postgresql://yemen_market_migrator:${POSTGRES_PASSWORD:?required}@db:5432/yemen_market?schema=public"
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET required from secret manager}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET required from secret manager}"
+      PRODUCT_IMAGE_SIGNING_SECRET: "${PRODUCT_IMAGE_SIGNING_SECRET:?required from secret manager}"
+      PAYMENT_RECEIPT_SIGNING_SECRET: "${PAYMENT_RECEIPT_SIGNING_SECRET:?required from secret manager}"
+      EVIDENCE_SIGNING_SECRET: "${EVIDENCE_SIGNING_SECRET:?required from secret manager}"
+      SUPPORT_SIGNING_SECRET: "${SUPPORT_SIGNING_SECRET:?required from secret manager}"
+      DELIVERY_OTP_SECRET: "${DELIVERY_OTP_SECRET:?required from secret manager}"
+      RETURN_PICKUP_CODE_SECRET: "${RETURN_PICKUP_CODE_SECRET:?required from secret manager}"
+      BACKUP_ENCRYPTION_KEY: "${BACKUP_ENCRYPTION_KEY:?required from secret manager}"
+      BACKUP_KEY_IS_DEMO: "false"
+      BACKUP_SCHEDULE_ENABLED: "true"
+      # مزود SMS حقيقي بعقد ومفاتيح؛ mock/demo/dev تُرفض إقلاعاً.
+      SMS_PROVIDER: "${SMS_PROVIDER:?contracted SMS provider required}"
+      SMS_API_KEY: "${SMS_API_KEY:?SMS API key required from secret manager}"
+      AUTH_DEV_OTP_EXPOSE: "false"
+      ALLOW_REFERENCE_SEED: "false"
+      SEED_DEMO_DATA: "false"
+      DEMO_SEED_ENABLED: "false"
+      # فارغ = CORS مغلق (BFF خادمي). أصول https صريحة فقط؛
+      # الواسع (* أو *.نطاق أو null) يُرفض إقلاعاً.
+      CORS_ORIGINS: "${CORS_ORIGINS:-}"
+      COOKIE_SECURE: "true"
+      TLS_TERMINATION: proxy
+      TRUST_PROXY: "true"
+      APP_BASE_URL: "${APP_BASE_URL:?https store base URL required}"
+      ADMIN_BASE_URL: "${ADMIN_BASE_URL:?https admin base URL required}"
+
+  admin:
+    environment:
+      COOKIE_SECURE: "true"
+      # الدفعة 33: خلف بروكسي TLS يضبط X-Forwarded-For بنفسه
+      TRUST_PROXY: "true"
+  store:
+    environment:
+      COOKIE_SECURE: "true"
+      # الدفعة 33: خلف بروكسي TLS يضبط X-Forwarded-For بنفسه
+      TRUST_PROXY: "true"
+  seller:
+    environment:
+      COOKIE_SECURE: "true"
+      # الدفعة 33: خلف بروكسي TLS يضبط X-Forwarded-For بنفسه
+      TRUST_PROXY: "true"
+  driver:
+    environment:
+      COOKIE_SECURE: "true"
+      # الدفعة 33: خلف بروكسي TLS يضبط X-Forwarded-For بنفسه
+      TRUST_PROXY: "true"

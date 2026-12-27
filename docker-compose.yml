@@ -1,0 +1,261 @@
+# Yemen Market — Docker Compose محلي (الدفعة 30)
+#
+# تشغيل محلي آمن افتراضياً: كل المنافذ المنشورة مربوطة
+# بـ127.0.0.1 وحده، وقاعدة البيانات بلا منفذ منشور وعلى شبكة
+# داخلية لا تصلها الواجهات، وحاويات غير جذر بحدود موارد وسجلات
+# مدوّرة. القيم الافتراضية هنا تجريبية موسومة demo- للتطوير
+# المحلي فقط ويرفضها تحقق إقلاع الإنتاج صراحة؛ الإنتاج يستخدم
+# docker-compose.prod.yml مع أسرار من مدير أسرار (بلا افتراضيات).
+#
+# الخطوات (docs/DEPLOYMENT.md):
+#   docker compose build
+#   docker compose up -d db
+#   docker compose --profile migrate run --rm migrate
+#   docker compose --profile seed run --rm seed   # تطوير فقط
+#   docker compose up -d
+#
+# صدق بيئة: لم يُشغَّل Compose في بيئة الدفعة 30 لعدم توفر
+# Docker فيها؛ تحقق بنيوي بسكربت infra/docker/validate-compose.py
+# وتجربة مكافئة مباشرة موثقة في تقرير الدفعة 30.
+
+name: yemen-market
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-hardening: &hardening
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  logging: *default-logging
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      POSTGRES_DB: yemen_market
+      POSTGRES_USER: yemen_market_migrator
+      # تجريبي محلي موسوم؛ الإنتاج يفرض قيمة من مدير أسرار.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-demo-local-only-db-password}"
+      POSTGRES_APP_PASSWORD: "${POSTGRES_APP_PASSWORD:-demo-local-only-app-password}"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./infra/docker/db-init:/docker-entrypoint-initdb.d:ro
+    networks: [backend]
+    # لا منفذ منشور: الوصول عبر الشبكة الداخلية أو docker compose exec.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    mem_limit: 1g
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yemen_market_migrator -d yemen_market"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  # خطوة ترحيل منفصلة مضبوطة: لا تعمل مع up العادي، ولا بذرة
+  # ولا ترحيل مدمّر. تُشغَّل صراحة قبل أول إقلاع وبعد كل تحديث.
+  migrate:
+    profiles: ["migrate"]
+    build:
+      context: ./services/api
+      target: migrate
+    image: yemen-market-api-migrate:local
+    restart: "no"
+    <<: *hardening
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: "postgresql://yemen_market_app:${POSTGRES_APP_PASSWORD:-demo-local-only-app-password}@db:5432/yemen_market?schema=public"
+      DIRECT_URL: "postgresql://yemen_market_migrator:${POSTGRES_PASSWORD:-demo-local-only-db-password}@db:5432/yemen_market?schema=public"
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 1.0
+
+  # بذرة تجريبية موسومة للتطوير المحلي فقط؛ في تجاوز الإنتاج
+  # تُعطَّل وتُرفض بحارس seed.ts أيضاً.
+  seed:
+    profiles: ["seed"]
+    build:
+      context: ./services/api
+      target: migrate
+    image: yemen-market-api-migrate:local
+    restart: "no"
+    <<: *hardening
+    command: ["npx", "prisma", "db", "seed"]
+    environment:
+      NODE_ENV: development
+      ALLOW_REFERENCE_SEED: "false"
+      DATABASE_URL: "postgresql://yemen_market_app:${POSTGRES_APP_PASSWORD:-demo-local-only-app-password}@db:5432/yemen_market?schema=public"
+      DIRECT_URL: "postgresql://yemen_market_migrator:${POSTGRES_PASSWORD:-demo-local-only-db-password}@db:5432/yemen_market?schema=public"
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 1.0
+
+  api:
+    build:
+      context: ./services/api
+      target: runtime
+    image: yemen-market-api:local
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: "postgresql://yemen_market_app:${POSTGRES_APP_PASSWORD:-demo-local-only-app-password}@db:5432/yemen_market?schema=public"
+      DIRECT_URL: "postgresql://yemen_market_migrator:${POSTGRES_PASSWORD:-demo-local-only-db-password}@db:5432/yemen_market?schema=public"
+      # أسرار تجريبية موسومة demo- للتطوير المحلي فقط؛ تحقق
+      # إقلاع الإنتاج يرفضها، وتجاوز الإنتاج يفرض قيماً حقيقية.
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:-demo-local-only-jwt-access-secret-0001}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET:-demo-local-only-jwt-refresh-secret-0002}"
+      PRODUCT_IMAGE_SIGNING_SECRET: "${PRODUCT_IMAGE_SIGNING_SECRET:-demo-local-only-image-signing-secret-03}"
+      PAYMENT_RECEIPT_SIGNING_SECRET: "${PAYMENT_RECEIPT_SIGNING_SECRET:-demo-local-only-receipt-signing-secret4}"
+      EVIDENCE_SIGNING_SECRET: "${EVIDENCE_SIGNING_SECRET:-demo-local-only-evidence-signing-sec05}"
+      SUPPORT_SIGNING_SECRET: "${SUPPORT_SIGNING_SECRET:-demo-local-only-support-signing-sec006}"
+      DELIVERY_OTP_SECRET: "${DELIVERY_OTP_SECRET:-demo-local-only-delivery-otp-secret007}"
+      RETURN_PICKUP_CODE_SECRET: "${RETURN_PICKUP_CODE_SECRET:-demo-local-only-return-pickup-secret08}"
+      BACKUP_ENCRYPTION_KEY: "${BACKUP_ENCRYPTION_KEY:-demo-local-only-backup-key-0000000009}"
+      BACKUP_KEY_IS_DEMO: "${BACKUP_KEY_IS_DEMO:-true}"
+      BACKUP_DIR: /var/lib/yemen-market/backups-encrypted
+      BACKUP_SCHEDULE_ENABLED: "${BACKUP_SCHEDULE_ENABLED:-false}"
+      # OTP تجريبي موسوم محلياً؛ لا SMS حقيقي.
+      SMS_PROVIDER: mock
+      AUTH_DEV_OTP_EXPOSE: "true"
+      ALLOW_REFERENCE_SEED: "false"
+      SEED_DEMO_DATA: "false"
+      DEMO_SEED_ENABLED: "false"
+      # CORS مغلق افتراضياً (BFF خادمي)؛ أصول صريحة فقط إن لزم.
+      CORS_ORIGINS: "${CORS_ORIGINS:-}"
+      COOKIE_SECURE: "true"
+      PRODUCT_IMAGE_STORAGE_DIR: /var/lib/yemen-market/product-images
+      PAYMENT_RECEIPT_STORAGE_DIR: /var/lib/yemen-market/payment-receipts
+      EVIDENCE_STORAGE_DIR: /var/lib/yemen-market/evidence
+      SUPPORT_STORAGE_DIR: /var/lib/yemen-market/support
+      ACCOUNT_EXPORT_STORAGE_DIR: /var/lib/yemen-market/account-exports
+      APP_BASE_URL: "http://127.0.0.1:3002"
+      ADMIN_BASE_URL: "http://127.0.0.1:3001"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - storage:/var/lib/yemen-market
+      - backups:/var/lib/yemen-market/backups-encrypted
+    networks: [backend, frontend]
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 768m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  admin:
+    build: ./apps/admin
+    image: yemen-market-admin:local
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      API_BASE_URL: http://api:3000
+      COOKIE_SECURE: "true"
+      PORT: "3001"
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks: [frontend]
+    depends_on: [api]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    mem_limit: 512m
+    cpus: 0.5
+
+  store:
+    build: ./apps/store
+    image: yemen-market-store:local
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      API_BASE_URL: http://api:3000
+      COOKIE_SECURE: "true"
+      PORT: "3002"
+    ports:
+      - "127.0.0.1:3002:3002"
+    networks: [frontend]
+    depends_on: [api]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    mem_limit: 512m
+    cpus: 0.5
+
+  seller:
+    build: ./apps/seller
+    image: yemen-market-seller:local
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      API_BASE_URL: http://api:3000
+      COOKIE_SECURE: "true"
+      PORT: "3003"
+    ports:
+      - "127.0.0.1:3003:3003"
+    networks: [frontend]
+    depends_on: [api]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    mem_limit: 512m
+    cpus: 0.5
+
+  driver:
+    build: ./apps/driver
+    image: yemen-market-driver:local
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      API_BASE_URL: http://api:3000
+      COOKIE_SECURE: "true"
+      PORT: "3004"
+    ports:
+      - "127.0.0.1:3004:3004"
+    networks: [frontend]
+    depends_on: [api]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    mem_limit: 512m
+    cpus: 0.5
+
+networks:
+  # شبكة قاعدة داخلية: لا منفذ خارجي ولا وصول واجهات إليها.
+  backend:
+    internal: true
+  frontend:
+
+volumes:
+  db-data:
+  storage:
+  backups:

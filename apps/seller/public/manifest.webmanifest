@@ -1,0 +1,73 @@
+{
+  "name": "لوحة البائع — متجر اليمن",
+  "short_name": "بائع اليمن",
+  "description": "لوحة بائع متجر اليمن: منتجاتك ومخزونك وطلباتك ومستحقاتك وتسوياتك وإشعاراتك.",
+  "id": "/seller",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#14532d",
+  "background_color": "#faf6ec",
+  "categories": [
+    "shopping",
+    "business"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "طلباتي",
+      "short_name": "الطلبات",
+      "url": "/?view=orders",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "منتجاتي",
+      "short_name": "المنتجات",
+      "url": "/?view=products",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "مستحقاتي",
+      "short_name": "المستحقات",
+      "url": "/?view=finance",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}
