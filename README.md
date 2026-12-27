@@ -19,6 +19,19 @@ Yemen Market brings customers, sellers, drivers and administrators into one Arab
 - **واجهة السائق:** شحنات واستلام وتسليم وتحصيل نقدي وملاحظات توصيل.
 - **واجهة الإدارة:** تشغيل السوق والبائعين والسائقين والرسوم والدعم والمحتوى والمخاطر والتدقيق.
 
+
+## Screenshots | لقطات الواجهات
+
+Real interface screenshots after the 27 December 2026 redesign (demo data is labeled in the app).
+
+| Customer storefront | Products | Seller center |
+|---|---|---|
+| ![Customer storefront](docs/screenshots/store-430-ar.svg) | ![Products](docs/screenshots/store-products-430-ar.svg) | ![Seller center](docs/screenshots/seller-430-ar.svg) |
+
+| Driver app | Admin console | English storefront |
+|---|---|---|
+| ![Driver app](docs/screenshots/driver-430-ar.svg) | ![Admin console](docs/screenshots/admin-430-ar.svg) | ![English storefront](docs/screenshots/store-430-en.svg) |
+
 ## Technology
 
 - NestJS API with PostgreSQL and Prisma as the source of truth
