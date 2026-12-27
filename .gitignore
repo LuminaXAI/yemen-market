@@ -1,0 +1,36 @@
+# أسرار وبيئة
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Node
+node_modules/
+dist/
+coverage/
+*.log
+
+# Flutter / Dart (لاحقاً)
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+
+# Next.js (لاحقاً)
+.next/
+out/
+
+# نظام وتحرير
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# قاعدة بيانات محلية ونسخ احتياطية (DB-0) — لا تُرفع أبداً
+.local/
+*.dump
+services/api/.env
+
+# نسخ Compose التشغيلية (الدفعة 30) — لا تُرفع أبداً
+.local/compose-backups/
