@@ -1,0 +1,180 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { resetTestDatabase } from './reset-test-db';
+
+/**
+ * الدفعة 105: إلغاء أرشفة كل الإشعارات — عزل
+ * حساب وأدوار وجسم صارم وفئة وعدم تكرار عند
+ * الفراغ وتدقيق بعدّاد وبقاء حالة القراءة
+ * والمحتجَز لا يُمسّ وتزامن وحقن فشل rollback —
+ * PostgreSQL معزول. داخلي فقط بلا SMS/FCM.
+ */
+const PHONES = {
+  customer: '770000001', customer2: '770000002', seller: '770000003',
+  admin: '770000004', driver: '770000005',
+};
+describe('Notifications unarchive all (batch 105)', () => {
+  let app: INestApplication;
+  let prisma: PrismaClient;
+  const tokens: Record<string, string> = {};
+  const http = () => request(app.getHttpServer());
+  const as = (role: string) => ({ Authorization: `Bearer ${tokens[role]}` });
+  async function login(phone: string): Promise<string> {
+    const req = await http().post('/auth/otp/request')
+      .send({ phone }).expect(200);
+    const verify = await http().post('/auth/otp/verify')
+      .send({ phone, code: req.body.data.devOtp }).expect(200);
+    return verify.body.data.tokens.accessToken as string;
+  }
+  beforeEach(async () => {
+    await resetTestDatabase();
+    process.env.AUTH_DEV_OTP_EXPOSE = 'true';
+    process.env.NODE_ENV = 'test';
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    await app.init();
+    prisma = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.DIRECT_URL! }),
+    });
+    for (const [role, phone] of Object.entries(PHONES)) {
+      tokens[role] = await login(phone);
+    }
+    await prisma.notification.deleteMany();
+    await prisma.notificationAuditLog.deleteMany();
+  });
+  afterEach(async () => { await prisma.$disconnect(); await app.close(); });
+
+  const userOf = (role: string) => prisma.user.findFirstOrThrow({
+    where: { phone: { endsWith: PHONES[role as keyof typeof PHONES] } },
+  });
+  async function seed(
+    role: string,
+    opts: {
+      category?: string; archived?: boolean; read?: boolean;
+      deliveryState?: string;
+    } = {},
+  ) {
+    const user = await userOf(role);
+    const now = new Date();
+    return prisma.notification.create({
+      data: {
+        id: randomUUID(), userId: user.id,
+        role: role === 'customer2' ? 'customer' : role,
+        type: 'order_status_changed',
+        titleAr: 'إشعار تجريبي موسوم', titleEn: 'Demo notification',
+        category: opts.category ?? 'order',
+        deliveryState: opts.deliveryState ?? 'delivered',
+        availableAt: opts.deliveryState === 'quiet_held'
+          ? new Date(now.getTime() + 3_600_000) : null,
+        archivedAt: opts.archived === false ? null : now,
+        readAt: opts.read ? now : null,
+        createdAt: new Date(now.getTime() - 60_000),
+      },
+    });
+  }
+  const unarchiveAll = (body: object = {}, role = 'customer') =>
+    http().post('/notifications/unarchive-all').set(as(role)).send(body);
+  const audits = () => prisma.notificationAuditLog.count({
+    where: { action: 'notifications_unarchived_all' },
+  });
+  const archivedCount = async (role = 'customer') => {
+    const user = await userOf(role);
+    return prisma.notification.count({
+      where: { userId: user.id, archivedAt: { not: null } },
+    });
+  };
+
+  it('unarchives all visible archived, read state kept, repeat no-op', async () => {
+    await seed('customer', { read: true });
+    await seed('customer', { category: 'payment' });
+    await seed('customer', { archived: false });
+    await seed('customer', { deliveryState: 'quiet_held' });
+    const res = await unarchiveAll().expect(200);
+    expect(res.body.data).toMatchObject({
+      updated: 2, alreadyApplied: false, unreadCount: 2,
+    });
+    // المحتجَز بهدوء باقٍ مؤرشفاً لا يُمسّ.
+    expect(await archivedCount()).toBe(1);
+    const rows = await prisma.notification.findMany({
+      orderBy: { seq: 'asc' },
+      select: { archivedAt: true, readAt: true, deliveryState: true },
+    });
+    expect(rows[0].archivedAt).toBeNull();
+    expect(rows[0].readAt).not.toBeNull();
+    expect(rows[1].archivedAt).toBeNull();
+    expect(rows[1].readAt).toBeNull();
+    expect(await audits()).toBe(1);
+    const audit = await prisma.notificationAuditLog.findFirstOrThrow({
+      where: { action: 'notifications_unarchived_all' },
+    });
+    expect(audit.metadata).toMatchObject({ updated: 2, category: null });
+
+    const again = await unarchiveAll().expect(200);
+    expect(again.body.data).toMatchObject({
+      updated: 0, alreadyApplied: true,
+    });
+    expect(await audits()).toBe(1);
+  });
+
+  it('category scope, isolation, roles and strict body', async () => {
+    await seed('customer', { category: 'order' });
+    await seed('customer', { category: 'payment' });
+    await seed('customer2', { category: 'order' });
+    const res = await unarchiveAll({ category: 'payment' }).expect(200);
+    expect(res.body.data.updated).toBe(1);
+    expect(await archivedCount()).toBe(1);
+    expect(await archivedCount('customer2')).toBe(1);
+    // كل دور لإشعاراته وحده: البائع بلا مؤرشف عدم تكرار.
+    const seller = await unarchiveAll({}, 'seller').expect(200);
+    expect(seller.body.data).toMatchObject({
+      updated: 0, alreadyApplied: true,
+    });
+    await http().post('/notifications/unarchive-all')
+      .send({}).expect(401);
+    await unarchiveAll({ category: 'nope' }).expect(400);
+    await unarchiveAll({ hacker: true }).expect(400);
+    expect(await archivedCount()).toBe(1);
+    expect(await audits()).toBe(1);
+  });
+
+  it('concurrent unarchive-all affects once with one audit', async () => {
+    await seed('customer');
+    await seed('customer', { category: 'support' });
+    const [a, b] = await Promise.all([unarchiveAll(), unarchiveAll()]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect([a.body.data.updated, b.body.data.updated].sort())
+      .toEqual([0, 2]);
+    expect(await archivedCount()).toBe(0);
+    expect(await audits()).toBe(1);
+  });
+
+  it('mid-transaction failure rolls back unarchive and audit', async () => {
+    await seed('customer');
+    await prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION b105_fail() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'b105 injected failure'; END;
+      $$ LANGUAGE plpgsql`);
+    await prisma.$executeRawUnsafe(`
+      CREATE TRIGGER b105_fail_trigger
+      BEFORE INSERT ON notification_audit_log
+      FOR EACH ROW
+      WHEN (NEW.action = 'notifications_unarchived_all')
+      EXECUTE FUNCTION b105_fail()`);
+    await unarchiveAll().expect(500);
+    expect(await archivedCount()).toBe(1);
+    expect(await audits()).toBe(0);
+    await prisma.$executeRawUnsafe(
+      'DROP TRIGGER b105_fail_trigger ON notification_audit_log');
+    await prisma.$executeRawUnsafe('DROP FUNCTION b105_fail()');
+    const res = await unarchiveAll().expect(200);
+    expect(res.body.data.updated).toBe(1);
+    expect(await audits()).toBe(1);
+  });
+});
